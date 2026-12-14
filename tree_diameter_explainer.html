@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diameter of a tree: brute force to two BFS</title>
+<style>
+:root{--bg:#101217;--card:#181b23;--ln:#2c313d;--tx:#eef0f5;--mu:#9aa2b3;--c:#22d3ee;--b:#3b82f6;--y:#facc15;--g:#22c55e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,sans-serif;padding:12px 12px 150px}
+header,main{max-width:1300px;margin:auto}h1{font-size:1.25rem;margin:0 0 4px}p{margin:6px 0}
+nav,.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--tx);font:inherit;cursor:pointer}
+button[aria-current=true],#play{background:var(--b);border-color:var(--b)}button:focus-visible,input:focus-visible{outline:3px solid var(--y)}
+main{display:grid;gap:12px;margin-top:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"g" "e" "c" "s"}
+@media(min-width:900px){main{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"g e" "g c" "s s"}}
+section{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;min-width:0}
+#graph{grid-area:g;perspective:900px;align-self:start}#exp{grid-area:e}#codebox{grid-area:c}#state{grid-area:s}
+svg{width:100%;max-height:66vh;transform:rotateX(7deg)}
+line{stroke:#4a5160;stroke-width:7;transition:stroke .3s}line.used{stroke:var(--c)}line.path{stroke:var(--g);stroke-width:11}line.look{stroke:#fff;stroke-dasharray:12 9}
+circle{fill:#dfe3ec;stroke:#111;stroke-width:4;transition:fill .3s}.seen circle{fill:var(--c)}.src circle{fill:var(--b)}.far circle{fill:var(--y)}.path circle{fill:var(--g)}.cur circle{stroke:#fff;stroke-width:8}
+.id{fill:#0b0d12;font-weight:800;font-size:30px;text-anchor:middle;dominant-baseline:central}.d{fill:var(--tx);font-size:22px;text-anchor:middle}
+pre{margin:0;overflow:auto;max-height:52vh;font:13px/1.7 ui-monospace,Consolas,monospace}
+pre button{display:block;min-height:0;width:max-content;min-width:100%;text-align:left;white-space:pre;border:0;border-radius:4px;background:none;padding:1px 8px;font:inherit}
+pre button.on{background:#2b3a5e;box-shadow:inset 3px 0 var(--y)}
+.cells{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 10px;min-height:52px}.cell{min-width:40px;border:1px solid var(--ln);border-radius:7px;text-align:center;padding:2px 6px}.cell small{display:block;color:var(--mu)}.new{animation:pop .5s;border-color:var(--y)}@keyframes pop{from{transform:scale(1.4)}}
+.stat{border:1px solid var(--ln);border-radius:7px;padding:4px 10px}.stat b{color:var(--y)}
+code{color:var(--c)}#ex{border-top:1px solid var(--ln);margin-top:8px;padding-top:8px}
+table{border-collapse:collapse;margin-top:8px}td,th{border:1px solid var(--ln);padding:3px 10px;text-align:center}
+.tiles{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.tiles span{border:1px solid var(--c);border-radius:6px;padding:6px 8px}.fade span{animation:out 2.5s forwards}@keyframes out{to{opacity:.12}}
+footer{position:fixed;left:0;right:0;bottom:0;background:#0b0d12;border-top:1px solid var(--ln);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}footer .row{justify-content:center}footer input{width:130px}
+@media(max-width:600px){footer{padding:6px}footer .row{gap:4px}footer button{padding:0 9px;font-size:14px}footer input{width:110px}footer label{font-size:14px}}
+</style></head><body>
+<header><h1>Diameter of a tree</h1><p>Given an undirected, connected, acyclic graph, find the number of edges on the longest shortest path between two vertices.</p><nav id="nav" aria-label="Sections"></nav></header>
+<main>
+<section id="graph" aria-label="Tree"><svg viewBox="0 0 640 600" role="img" aria-label="Tree with vertices 0 to 6"></svg></section>
+<section id="exp" aria-live="polite"><small id="count"></small><div id="say"></div><div id="ex"></div></section>
+<section id="codebox"><b id="cname"></b><pre id="code"></pre></section>
+<section id="state" aria-label="Live state"><div class="row" id="stats"></div><p>Queue (front on the left)</p><div class="cells" id="queue"></div><p><code>dist</code> array (index = vertex, -1 = unvisited)</p><div class="cells" id="dist"></div><div id="table"></div></section>
+</main>
+<footer><div class="row"><button id="prev">Previous</button><button id="play">Play</button><button id="next">Next</button><button id="replay">Replay</button><button id="reset">Reset</button><label>Speed <input id="speed" type="range" min="0.5" max="4" step="0.5" value="1"> <output id="sv">1×</output></label></div></footer>
+<script>
+const $=id=>document.getElementById(id);
+const E=[[0,3],[3,2],[2,1],[1,6],[3,4],[4,5]],P=[[550,300],[240,150],[150,290],[350,330],[470,440],[330,540],[100,60]];
+const adj=P.map(()=>[]);E.forEach(([a,b])=>{adj[a].push(b);adj[b].push(a)});
+const k=(a,b)=>Math.min(a,b)+'-'+Math.max(a,b);
+const bfsHead=`        int n = adj.size();
+
+        vector<int> dist(n, -1);
+        queue<int> q;
+
+        q.push(src);
+        dist[src] = 0;
+`;
+const loop=`
+        while (!q.empty()) {
+            int node = q.front();
+            q.pop();
+
+            for (int nei : adj[node]) {
+                if (dist[nei] == -1) {
+                    dist[nei] = dist[node] + 1;`;
+const CODE={
+b:`class Solution {
+public:
+    int bfs(vector<vector<int>>& adj, int src) {
+${bfsHead}
+        int maxDist = 0;
+${loop}
+                    maxDist = max(maxDist, dist[nei]);
+                    q.push(nei);
+                }
+            }
+        }
+
+        return maxDist;
+    }
+
+    int diameter(vector<vector<int>>& adj) {
+        int n = adj.size();
+        int ans = 0;
+
+        for (int i = 0; i < n; i++) {
+            int farthestDistance = bfs(adj, i);
+            ans = max(ans, farthestDistance);
+        }
+
+        return ans;
+    }
+};`,
+o:`class Solution {
+public:
+    pair<int, int> bfs(vector<vector<int>>& adj, int src) {
+${bfsHead}
+        int farthestNode = src;
+        int maxDist = 0;
+${loop}
+                    q.push(nei);
+
+                    if (dist[nei] > maxDist) {
+                        maxDist = dist[nei];
+                        farthestNode = nei;
+                    }
+                }
+            }
+        }
+
+        return {farthestNode, maxDist};
+    }
+
+    int diameter(vector<vector<int>>& adj) {
+        auto first = bfs(adj, 0);
+
+        int endpoint = first.first;
+
+        auto second = bfs(adj, endpoint);
+
+        return second.second;
+    }
+};`};
+// line -> what it does | why, and what breaks without it
+const X={
+'class Solution {':'Starts a class that groups our two functions.|This is the shape LeetCode-style judges call. To compile on your own, put the standard headers (vector, queue, algorithm, utility) and using namespace std; above it.',
+'public:':'Makes the functions callable from outside.|Class members are private by default, so the caller could not use diameter().',
+'int bfs(vector<vector<int>>& adj, int src) {':'BFS from src, returning one number: the farthest distance. adj[v] lists the neighbours of v.|The & avoids copying the whole list on every call.',
+'pair<int, int> bfs(vector<vector<int>>& adj, int src) {':'BFS from src, returning two numbers: .first = farthest vertex, .second = its distance.|A distance alone cannot tell us where to start the second BFS.',
+'int n = adj.size();':'n is the number of vertices, 7 here.|It sizes dist and limits the loop over sources. Vertices are numbered 0 to n-1.',
+'vector<int> dist(n, -1);':'One slot per vertex, all -1, meaning not visited.|0 cannot mean unvisited, because 0 is the source’s real distance. This one array replaces a separate visited array.',
+'queue<int> q;':'Creates an empty first-in, first-out queue of vertices waiting to be explored.|FIFO order finishes distance d before d+1. A stack would turn this into DFS, and first distances would no longer be guaranteed shortest in a general graph.',
+'q.push(src);':'Puts the source in the queue.|Without it the queue is empty, the while loop never runs and the answer is 0.',
+'dist[src] = 0;':'The source is 0 edges from itself, and is now marked visited.|Left at -1, a neighbour would “discover” the source again and give it distance 2.',
+'int farthestNode = src;':'Best farthest vertex so far: the source itself.|It is correct before exploring, and stays correct for a one-vertex tree.',
+'int maxDist = 0;':'Largest distance found so far.|Only the source is known, at distance 0. Uninitialised, it would hold garbage.',
+'while (!q.empty()) {':'Repeats while some discovered vertex still needs its neighbours checked.|Calling front() on an empty queue is undefined behaviour.',
+'int node = q.front();':'Reads the oldest waiting vertex.|Oldest first is what gives level-by-level order.',
+'q.pop();':'Removes that vertex from the queue.|Without it the same front repeats forever.',
+'for (int nei : adj[node]) {':'Visits each neighbour of node, one at a time.|Undirected edges appear in both lists, so we also see the vertex we came from.',
+'if (dist[nei] == -1) {':'Continues only if nei has never been discovered.|Without it, 0 and 3 would keep pushing each other forever.',
+'dist[nei] = dist[node] + 1;':'nei is one edge farther than node. This also marks it visited.|Marking at discovery, not at removal, prevents duplicate queue entries. Swapping this with the adjacent push would change nothing, since nothing reads dist in between.',
+'maxDist = max(maxDist, dist[nei]);':'Keeps the larger of the old maximum and the new distance.|BFS finds the shortest distance to each vertex; the largest of these belongs to the farthest vertex. Plain assignment also works in BFS order, but max states the intent.',
+'q.push(nei);':'Queues nei so its own neighbours get checked later.|Without it BFS stops at the source’s direct neighbours.',
+'if (dist[nei] > maxDist) {':'Is nei strictly farther than the best so far?|If yes, we have a new farthest vertex. On a tie we keep the first one found; any farthest vertex works.',
+'maxDist = dist[nei];':'Records the new largest distance.|Without it maxDist stays 0 and every later vertex looks “farther”.',
+'farthestNode = nei;':'Records which vertex has that distance.|The two values must change together, otherwise the pair describes two different vertices.',
+'return maxDist;':'Returns the farthest distance from src.|This is the longest shortest path that starts at src.',
+'return {farthestNode, maxDist};':'Packs the vertex into .first and the distance into .second.|Keep this order. Swapping it would start the next BFS from a distance.',
+'int diameter(vector<vector<int>>& adj) {':'The function that returns the final answer.|It combines the results of BFS calls.',
+'int ans = 0;':'Largest distance over all sources so far.|A one-vertex tree has diameter 0.',
+'for (int i = 0; i < n; i++) {':'Tries every vertex as the source.|The longest path has some endpoint; trying all sources cannot miss it.',
+'int farthestDistance = bfs(adj, i);':'Runs a fresh BFS from i with a new dist and queue.|Reusing the old dist would leave every vertex marked visited.',
+'ans = max(ans, farthestDistance);':'Keeps the best over all sources.|Plain assignment would return only the last source’s value.',
+'return ans;':'Returns the diameter.|Every source has been checked.',
+'auto first = bfs(adj, 0);':'First BFS from vertex 0. auto means pair<int, int>.|Any source works, and 0 always exists in a non-empty tree.',
+'int endpoint = first.first;':'Takes the farthest vertex, 6.|.first is a vertex ID. first.second (4) is a distance and is not needed.',
+'auto second = bfs(adj, endpoint);':'Second BFS, starting at that diameter endpoint.|The farthest vertex from an endpoint is a full diameter away.',
+'return second.second;':'Returns the second BFS’s distance, 5.|second.first is the vertex ID of the other end. Here it also happens to read 5, so returning it would be a hidden bug that fails on other trees.'};
+const lines=c=>CODE[c].split('\n');
+function why(c,i){const L=lines(c),t=L[i].trim();if(X[t])return X[t].split('|');let j=i-1;const ind=s=>s.search(/\S/);while(j>0&&(ind(L[j])!==ind(L[i])&&!(t=='};'&&j==0)||!L[j].includes('{')))j--;return['Closes the block opened by <code>'+L[j].trim().replace(/</g,'&lt;')+'</code>.','Braces define what is inside it; a missing one stops compilation.']}
+
+const SEC=['Problem','Brute force','Insight','Two BFS','Complexity'],steps=[];
+let S,sec;
+const fresh=()=>S={n:{},e:{},d:null,q:[],v:{},tab:[],x:'',c:null,l:-1};
+const emit=(say,key,last)=>{if(key){const L=lines(S.c).map(s=>s.trim());S.l=last?L.lastIndexOf(key):L.indexOf(key)}steps.push({...structuredClone(S),sec,say})};
+
+// Section 0: concepts
+sec=0;fresh();
+const all=c=>Object.fromEntries(P.map((_,i)=>[i,c])),alle=c=>Object.fromEntries(E.map(e=>[k(...e),c]));
+emit('Find the <b>diameter</b> of this graph. First, the words in that sentence.');
+S.n=all('seen');emit('A <b>vertex</b> is a point. We have V = 7 of them, numbered 0 to 6. The numbers are names, not distances.');
+S.n={};S.e=alle('used');emit('An <b>edge</b> joins two vertices. There are E = 6.');
+S.e={'0-3':'path'};S.n={0:'src',3:'src'};emit('<b>Undirected</b>: the edge 0—3 can be walked from 0 to 3 and from 3 to 0.');
+S.n=all('seen');S.e=alle('used');emit('<b>Connected</b>: from any vertex you can reach every other vertex.');
+S.n={};S.e={};emit('<b>Acyclic</b>: no walk returns to its start without reusing an edge. Each branch ends in a dead end.');
+S.e=alle('used');emit('Connected + acyclic = a <b>tree</b>. Connected gives at least one path between two vertices. Two different paths would form a cycle, so there is exactly one. A tree always has E = V − 1.');
+S.e={};const path=[6,1,2,3,4,5];
+S.n={6:'far',5:'far'};emit('Between two vertices we measure the <b>shortest path</b>. The <b>diameter</b> is the longest of all those shortest paths.');
+S.n={6:'path'};for(let i=1;i<6;i++){S.n[path[i]]='path';S.e[k(path[i-1],path[i])]='path';emit(`Edge ${i}: ${path[i-1]}—${path[i]}. Edges counted: <b>${i}</b>`)}
+emit('<b>Diameter = 5</b>. The path 6—1—2—3—4—5 has 6 vertices but 5 edges, and we count <b>edges</b>.');
+
+function bfs(c,src,full){
+  const o=c=='o';S.c=c;S.n={[src]:'src'};S.e={};S.d=null;S.q=[];S.v={Source:src};
+  const say=(t,key)=>full&&emit(t,key);
+  say(`Call bfs with src = ${src}.`,(o?'pair<int, int>':'int')+' bfs(vector<vector<int>>& adj, int src) {');
+  say('n = 7.','int n = adj.size();');
+  S.d=Array(7).fill(-1);say('Every vertex starts unvisited.','vector<int> dist(n, -1);');
+  say('The queue is empty.','queue<int> q;');
+  S.q=[src];emit(`Push source ${src}.`,'q.push(src);');
+  S.d[src]=0;say(`dist[${src}] = 0.`,'dist[src] = 0;');
+  let far=src,max=0;
+  if(o){S.v['Farthest vertex']=far;say(`farthestNode = ${src}.`,'int farthestNode = src;')}
+  S.v['Max distance']=0;say('maxDist = 0.','int maxDist = 0;');
+  while(S.q.length){
+    say(`Queue holds [${S.q}], so continue.`,'while (!q.empty()) {');
+    const u=S.q[0];S.v.node=u;S.n[u]=u==src?'src cur':'seen cur';say(`node = ${u}.`,'int node = q.front();');
+    S.q.shift();emit(`Remove ${u} from the queue and explore it.`,'q.pop();');
+    for(const w of adj[u]){
+      const key=k(u,w),old=S.e[key];S.e[key]='look';say(`Look along ${u}—${w}.`,'for (int nei : adj[node]) {');
+      if(S.d[w]!=-1){say(`dist[${w}] = ${S.d[w]}, not -1. Already visited: skip.`,'if (dist[nei] == -1) {');S.e[key]=old;continue}
+      say(`dist[${w}] is -1: a new vertex.`,'if (dist[nei] == -1) {');
+      S.d[w]=S.d[u]+1;S.n[w]='seen';S.e[key]='used';say(`dist[${w}] = dist[${u}] + 1 = ${S.d[w]}.`,'dist[nei] = dist[node] + 1;');
+      if(!o){max=Math.max(max,S.d[w]);S.v['Max distance']=max;say(`maxDist = ${max}.`,'maxDist = max(maxDist, dist[nei]);')}
+      S.q.push(w);emit(`Push ${w}.`,'q.push(nei);');
+      if(o){say(`Is ${S.d[w]} > ${max}? ${S.d[w]>max?'Yes.':'No, keep the current best.'}`,'if (dist[nei] > maxDist) {');
+        if(S.d[w]>max){max=S.d[w];S.v['Max distance']=max;say(`maxDist = ${max}.`,'maxDist = dist[nei];');far=w;S.v['Farthest vertex']=w;say(`farthestNode = ${w}.`,'farthestNode = nei;')}}
+    }
+    S.n[u]=u==src?'src':'seen';
+  }
+  say('The queue is empty, so the loop ends.','while (!q.empty()) {');
+  if(!o){max=Math.max(...S.d);far=S.d.indexOf(max)}
+  S.n[far]='far';S.v['Farthest vertex']=far;S.v['Max distance']=max;delete S.v.node;
+  emit(`BFS from ${src} is done. A farthest vertex is <b>${far}</b>, at distance <b>${max}</b>.`,o?'return {farthestNode, maxDist};':'return maxDist;');
+  return[far,max];
+}
+
+sec=1;fresh();S.c='b';
+emit('We need the maximum distance between any two vertices. So why not start BFS from every vertex and keep the largest result? Every pair gets checked.','class Solution {');
+emit('BFS explores level by level. With unweighted edges, the first time it reaches a vertex is by a fewest-edges path.');
+emit('Start at the answer function.','int diameter(vector<vector<int>>& adj) {');
+emit('n = 7.','int n = adj.size();',true);let ans=0;const rows=[];
+S.v={ans};emit('ans = 0.','int ans = 0;');
+for(let i=0;i<7;i++){
+  S.v={ans,i};S.tab=[...rows];emit(`Source i = ${i}.`,'for (int i = 0; i < n; i++) {');
+  emit(`Run BFS from ${i}.`,'int farthestDistance = bfs(adj, i);');
+  const[f,m]=bfs('b',i,i==0);S.v.ans=ans;
+  ans=Math.max(ans,m);rows.push([i,m]);S.tab=[...rows];S.v.ans=ans;emit(`Source ${i} reaches at most ${m}. ans = <b>${ans}</b>.`,'ans = max(ans, farthestDistance);');
+}
+emit('All 7 sources are done. Return <b>5</b>.','return ans;');
+S.x='<p>One BFS: each vertex enters the queue once and each undirected edge is looked at twice: <b>O(V + E)</b>.</p><p>V runs: <b>O(V × (V + E))</b>. A tree has E = V − 1, so <b>O(V²)</b>.</p><p>Auxiliary space: <b>O(V)</b> for dist and the queue. The input list is not counted.</p>';
+emit('The same 6 edges were walked again for every source. That repetition is what we want to remove.');
+
+sec=2;fresh();S.x='<div class="tiles fade">'+P.map((_,i)=>`<span>BFS(${i})</span>`).join('')+'</div>';
+emit('Seven traversals. <b>Do I really need to start BFS from every vertex?</b>');
+S.x='';emit('Tree property: from <b>any</b> start, a farthest vertex is an <b>endpoint of a diameter</b>. Let us watch it from 0.');
+const dz=[0,3,2,1,2,3,4];
+for(let L=0;L<5;L++){S.n={};S.e={};S.d=dz.map(v=>v<=L?v:-1);dz.forEach((v,i)=>{if(v<=L)S.n[i]=i?'seen':'src'});E.forEach(([a,b])=>{if(Math.max(dz[a],dz[b])<=L)S.e[k(a,b)]='used'});if(L==4)S.n[6]='far';S.v={Source:0};emit(`Level ${L}: vertices ${dz.map((v,i)=>v==L?i:'').join(' ')}`+(L==4?'. <b>6</b> is farthest.':''))}
+S.n={6:'far',5:'far'};S.e={};path.slice(1).forEach((v,i)=>S.e[k(path[i],v)]='path');
+emit('6 really is one end of the diameter. So one BFS from 6 is enough to measure it: no need to try the other sources.');
+emit('<b>Why it holds.</b> Picture a diameter as a stick with two ends. A walk from any start joins the stick somewhere, and the longest way onward goes to one of the ends. If some other branch from that point were longer, we could swap it in and build a longer path than the diameter, which is impossible.');
+emit('If the walk to the farthest vertex never touched the stick, we could connect that route to the stick and again build an even longer path. This argument needs unique paths, so it is for <b>trees</b>. On graphs with cycles, two BFS can give a wrong diameter.');
+
+sec=3;fresh();S.c='o';
+emit('BFS must now return the farthest <b>vertex</b> as well as the distance.','class Solution {');
+emit('Enter the answer function.','int diameter(vector<vector<int>>& adj) {');
+emit('First BFS, from 0.','auto first = bfs(adj, 0);');
+const[a]=bfs('o',0,true);S.v={'first.first':a,'first.second':4};emit('<b>First BFS: 0 → 6</b>. first = {6, 4}.','auto first = bfs(adj, 0);');
+emit('endpoint = 6.','int endpoint = first.first;');
+S.n={6:'src'};S.e={};S.d=null;S.q=[];emit('Second BFS starts at 6 with a brand new dist and queue.','auto second = bfs(adj, endpoint);');
+const[z,m]=bfs('o',a,true);S.v={'second.first':z,'second.second':m};S.n={};S.e={};emit('<b>Second BFS: 6 → 5</b>. second = {5, 5}. Now count the path.','auto second = bfs(adj, endpoint);');
+for(let i=1;i<6;i++){S.n[path[i-1]]=S.n[path[i]]='path';S.e[k(path[i-1],path[i])]='path';emit(`Edge ${path[i-1]}—${path[i]}: count = <b>${i}</b>`)}
+emit('<b>Diameter = 5</b>: the second BFS’s distance, not its vertex ID.','return second.second;');
+
+sec=4;fresh();S.n=all('seen');
+S.x='<p>Brute force: V BFS traversals</p><div class="tiles">'+P.map((_,i)=>`<span>BFS(${i})</span>`).join('')+'</div><p><b>O(V × (V + E)) → O(V²)</b></p>';
+emit('For this tree, brute force runs 7 traversals.');
+S.x+='<p>Optimized: 2 BFS traversals</p><div class="tiles"><span>BFS(0)</span><span>BFS(6)</span></div><p><b>2 × O(V + E) = O(V + E) → O(V)</b>, since E = V − 1</p><p>Auxiliary space: <b>O(V)</b> for both.</p>';
+emit('Constants are dropped. The number of traversals falls from V to 2.');
+
+// UI
+const svg=document.querySelector('svg');
+svg.innerHTML=E.map(([a,b])=>`<line data-k="${k(a,b)}" x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}"/>`).join('')+P.map(([x,y],i)=>`<g><circle cx="${x}" cy="${y}" r="34"/><text class="id" x="${x}" y="${y}">${i}</text><text class="d" x="${x}" y="${y-44}"></text></g>`).join('');
+let at=0,timer=null,shown,prevQ='',prevD=[];
+$('nav').innerHTML=SEC.map((s,i)=>`<button data-s="${i}">${s}</button>`).join('');
+function show(i,pick){
+  at=Math.max(0,Math.min(steps.length-1,i));const s=steps[at],c=s.c,l=pick??s.l;
+  svg.querySelectorAll('line').forEach(e=>e.setAttribute('class',s.e[e.dataset.k]||''));
+  svg.querySelectorAll('g').forEach((g,v)=>{g.setAttribute('class',s.n[v]||'');g.lastChild.textContent=s.d&&s.d[v]>=0?'d='+s.d[v]:''});
+  if(shown!==c){shown=c;$('cname').textContent=c?(c=='b'?'Brute force (C++)':'Two BFS (C++)'):'';$('codebox').hidden=!c;
+    $('code').innerHTML=c?lines(c).map((t,n)=>t.trim()?`<button data-l="${n}">${t.replace(/</g,'&lt;')}</button>`:'<br>').join(''):''}
+  const box=$('code');box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.l===l));
+  const on=box.querySelector('.on');if(on)box.scrollTop+=on.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/2;
+  $('count').textContent=`${SEC[s.sec]}, step ${at+1} of ${steps.length}`;
+  $('say').innerHTML=pick!=null?'<p>Selected line. Press Next to continue from here.</p>':`<p>${s.say}</p>`;
+  if(c&&l>=0){const[w,y]=why(c,l);$('ex').innerHTML=`<code>${lines(c)[l].trim().replace(/</g,'&lt;')}</code><p><b>Does:</b> ${w}</p><p><b>Why / if changed:</b> ${y}</p>${s.x}`}else $('ex').innerHTML=s.x;
+  $('ex').hidden=!$('ex').innerHTML;
+  $('state').hidden=s.sec==0||s.sec==4;
+  $('stats').innerHTML=Object.entries(s.v).map(([n,v])=>`<span class="stat">${n}: <b>${v}</b></span>`).join('');
+  const q=s.q.join();$('queue').innerHTML=s.q.map((v,n)=>`<div class="cell ${q!=prevQ&&n==s.q.length-1?'new':''}">${v}</div>`).join('')||'<small>empty</small>';prevQ=q;
+  $('dist').innerHTML=(s.d||[]).map((v,n)=>`<div class="cell ${prevD[n]!==v?'new':''}"><small>${n}</small>${v}</div>`).join('')||'<small>not created yet</small>';prevD=s.d||[];
+  $('table').innerHTML=s.tab.length?'<table><tr><th>Source</th>'+s.tab.map(r=>`<td>${r[0]}</td>`).join('')+'</tr><tr><th>Farthest</th>'+s.tab.map(r=>`<td>${r[1]}</td>`).join('')+'</tr></table>':'';
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',+b.dataset.s==s.sec));
+}
+const stop=()=>{clearTimeout(timer);timer=null;$('play').textContent='Play'};
+function tick(){timer=setTimeout(()=>{if(at>=steps.length-1||steps[at+1].sec!=steps[at].sec)return stop();show(at+1);tick()},1800/$('speed').value)}
+const play=()=>{if(timer)return stop();if(steps[at+1]&&steps[at+1].sec!=steps[at].sec)show(at+1);$('play').textContent='Pause';tick()};
+const first=s=>steps.findIndex(t=>t.sec==s);
+$('play').onclick=play;
+$('next').onclick=()=>{stop();show(at+1)};$('prev').onclick=()=>{stop();show(at-1)};
+$('replay').onclick=()=>{stop();show(first(steps[at].sec));play()};
+$('reset').onclick=()=>{stop();show(0)};
+$('speed').oninput=e=>$('sv').textContent=e.target.value+'×';
+$('nav').onclick=e=>{if(e.target.dataset.s){stop();show(first(+e.target.dataset.s))}};
+$('code').onclick=e=>{const b=e.target.closest('button');if(!b)return;stop();const l=+b.dataset.l,s=steps[at].sec;
+  const i=steps.findIndex(t=>t.sec==s&&t.l==l);i>=0?show(i):show(at,l)};
+show(0);
+</script></body></html>
